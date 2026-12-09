@@ -9,6 +9,11 @@ public record SyncVariant(
         String name,
         String retailPrice,
         String currency,
-        String sku
+        String sku,
+        // Id du variant CATALOGUE derrière cette sync variant -- permet de la rattacher au
+        // ProductVariant local (créé avec ce même printfulCatalogVariantId).
+        long variantId,
+        String size,
+        String color
 ) {
 }

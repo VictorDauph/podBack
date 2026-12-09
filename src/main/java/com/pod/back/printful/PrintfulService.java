@@ -1,7 +1,9 @@
 package com.pod.back.printful;
 
+import com.pod.back.printful.dto.CatalogProductDetailResponse;
 import com.pod.back.printful.dto.CreateMockupTaskRequest;
 import com.pod.back.printful.dto.CreateOrderRequest;
+import com.pod.back.printful.dto.CreateSyncProductRequest;
 import com.pod.back.printful.dto.GenerateMockupRequest;
 import com.pod.back.printful.dto.MockupFileRequest;
 import com.pod.back.printful.dto.MockupPosition;
@@ -12,10 +14,15 @@ import com.pod.back.printful.dto.PrintfulOrderResponse;
 import com.pod.back.printful.dto.PrintfulPrintfile;
 import com.pod.back.printful.dto.PrintfulPrintfilesResult;
 import com.pod.back.printful.dto.SyncProductDetailResponse;
+import com.pod.back.printful.dto.SyncProductPayload;
 import com.pod.back.printful.dto.SyncProductSummary;
+import com.pod.back.printful.dto.SyncVariant;
+import com.pod.back.printful.dto.SyncVariantPayload;
+import com.pod.back.printful.dto.UpdateSyncVariantRequest;
 import com.pod.back.printful.exception.PrintfulApiException;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -27,9 +34,11 @@ public class PrintfulService {
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(2);
 
     private final PrintfulClient printfulClient;
+    private final PrintfulRateLimiter rateLimiter;
 
-    public PrintfulService(PrintfulClient printfulClient) {
+    public PrintfulService(PrintfulClient printfulClient, PrintfulRateLimiter rateLimiter) {
         this.printfulClient = printfulClient;
+        this.rateLimiter = rateLimiter;
     }
 
     public List<SyncProductSummary> listSyncProducts() {
@@ -38,6 +47,35 @@ public class PrintfulService {
 
     public SyncProductDetailResponse getSyncProduct(long syncProductId) {
         return printfulClient.get("/store/products/" + syncProductId, SyncProductDetailResponse.class);
+    }
+
+    // Catalogue Printful (pas un store product) : sert à lire le coût de production courant de
+    // chaque variant, pour calculer un prix de vente à jour plutôt que de le figer en dur
+    // (ProductGenerationRunner, ProductPricingScheduler).
+    public CatalogProductDetailResponse getCatalogProduct(long catalogProductId) {
+        return printfulClient.get("/products/" + catalogProductId, CatalogProductDetailResponse.class);
+    }
+
+    // Crée un sync product (POST /store/products) avec ses sync variants en un seul appel.
+    // La réponse Printful ne contient que le sync_product créé, pas les sync_variants (confirmé
+    // dans la doc officielle) -- on rappelle donc GET /store/products/{id} pour récupérer leurs
+    // ids (nécessaires à la commande) et pouvoir les rattacher au bon catalog variant via
+    // SyncVariant.variantId().
+    public SyncProductDetailResponse createSyncProduct(String name, List<SyncVariantPayload> syncVariants) {
+        rateLimiter.acquire();
+        CreateSyncProductRequest request = new CreateSyncProductRequest(
+                new SyncProductPayload(name, null), syncVariants);
+        SyncProductSummary created = printfulClient.post("/store/products", request, SyncProductSummary.class);
+        return getSyncProduct(created.id());
+    }
+
+    // Mise à jour partielle (PUT /store/variants/{id}, doc officielle) : ne touche qu'au prix de
+    // vente côté Printful (dashboard/facture), sans recréer le sync product ni toucher aux
+    // fichiers. Utilisé par ProductPricingScheduler quand le prix recalculé change.
+    public void updateSyncVariantPrice(long syncVariantId, BigDecimal retailPrice) {
+        rateLimiter.acquire();
+        printfulClient.put("/store/variants/" + syncVariantId,
+                new UpdateSyncVariantRequest(retailPrice.toPlainString()), SyncVariant.class);
     }
 
     public PrintfulOrderResponse createOrder(CreateOrderRequest request) {

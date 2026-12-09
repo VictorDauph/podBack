@@ -4,6 +4,7 @@ import com.pod.back.entities.Address;
 import com.pod.back.entities.Order;
 import com.pod.back.entities.OrderItem;
 import com.pod.back.entities.Product;
+import com.pod.back.entities.ProductVariant;
 import com.pod.back.entities.User;
 import com.pod.back.enums.OrderStatus;
 import com.pod.back.exceptions.ResourceNotFoundException;
@@ -14,7 +15,7 @@ import com.pod.back.printful.PrintfulService;
 import com.pod.back.printful.dto.PrintfulOrderResponse;
 import com.pod.back.printful.dto.RecipientDto;
 import com.pod.back.repositories.OrderRepository;
-import com.pod.back.repositories.ProductRepository;
+import com.pod.back.repositories.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,13 +27,13 @@ import java.util.List;
 public class OrderService {
 
     private final OrderRepository orderRepository;
-    private final ProductRepository productRepository;
+    private final ProductVariantRepository productVariantRepository;
     private final PrintfulService printfulService;
 
-    public OrderService(OrderRepository orderRepository, ProductRepository productRepository,
+    public OrderService(OrderRepository orderRepository, ProductVariantRepository productVariantRepository,
                          PrintfulService printfulService) {
         this.orderRepository = orderRepository;
-        this.productRepository = productRepository;
+        this.productVariantRepository = productVariantRepository;
         this.printfulService = printfulService;
     }
 
@@ -42,20 +43,20 @@ public class OrderService {
         BigDecimal total = BigDecimal.ZERO;
 
         for (OrderItemRequest itemRequest : request.items()) {
-            Product product = productRepository.findById(itemRequest.productId())
+            ProductVariant variant = productVariantRepository.findById(itemRequest.productVariantId())
                     .orElseThrow(() -> new ResourceNotFoundException(
-                            "Produit introuvable (id=" + itemRequest.productId() + ")"));
-            if (!Boolean.TRUE.equals(product.getIsAvailable())) {
+                            "Variante introuvable (id=" + itemRequest.productVariantId() + ")"));
+            Product product = variant.getProduct();
+            if (!product.isAvailable() || !product.isReady()) {
                 throw new IllegalArgumentException("Produit indisponible : " + product.getName());
             }
 
-            total = total.add(product.getPrice().multiply(BigDecimal.valueOf(itemRequest.quantity())));
+            total = total.add(variant.getPrice().multiply(BigDecimal.valueOf(itemRequest.quantity())));
 
             items.add(OrderItem.builder()
-                    .product(product)
+                    .productVariant(variant)
                     .quantity(itemRequest.quantity())
-                    .price(product.getPrice())
-                    .variant(itemRequest.variant())
+                    .price(variant.getPrice())
                     .build());
         }
 
@@ -114,12 +115,12 @@ public class OrderService {
         }
 
         List<Long> missingMapping = order.getItems().stream()
-                .filter(item -> item.getProduct().getPrintfulVariantId() == null)
-                .map(item -> item.getProduct().getId())
+                .filter(item -> item.getProductVariant().getPrintfulSyncVariantId() == null)
+                .map(item -> item.getProductVariant().getId())
                 .toList();
         if (!missingMapping.isEmpty()) {
             throw new IllegalStateException(
-                    "Produits sans mapping Printful (printfulVariantId manquant) : " + missingMapping);
+                    "Variantes sans mapping Printful (printfulSyncVariantId manquant) : " + missingMapping);
         }
 
         order.setOrderStatus(OrderStatus.PAID);
@@ -127,7 +128,7 @@ public class OrderService {
         RecipientDto recipient = buildRecipient(order);
         List<com.pod.back.printful.dto.OrderItemRequest> printfulItems = order.getItems().stream()
                 .map(item -> new com.pod.back.printful.dto.OrderItemRequest(
-                        item.getProduct().getPrintfulVariantId(), item.getQuantity(), null))
+                        item.getProductVariant().getPrintfulSyncVariantId(), item.getQuantity(), null))
                 .toList();
 
         var printfulRequest = new com.pod.back.printful.dto.CreateOrderRequest(

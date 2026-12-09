@@ -1,6 +1,7 @@
 package com.pod.back.products;
 
 import com.pod.back.products.dto.CreateProductRequest;
+import com.pod.back.products.dto.GenerateProductsRequest;
 import com.pod.back.products.dto.ProductResponse;
 import com.pod.back.products.dto.UpdateProductRequest;
 import jakarta.validation.Valid;
@@ -34,9 +35,21 @@ public class AdminProductController {
         return ResponseEntity.ok(productService.getByIdForAdmin(id));
     }
 
+    // Crée UN produit choisi à la main (printfulCatalogProductId/tailles/multiplicateur fournis
+    // dans la requête) -- même pipeline Printful que /generate, mais pas limité aux 5 templates
+    // figés. Pratique pour tester un produit catalogue avant de l'ajouter à ProductTemplates.
     @PostMapping
     public ResponseEntity<ProductResponse> create(@Valid @RequestBody CreateProductRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(productService.create(request));
+    }
+
+    // Création automatique : un produit par template (ProductTemplates.ALL) à partir d'un seul
+    // design. Répond tout de suite avec les 5 produits en statut PENDING -- les appels Printful
+    // (coût, sync product, mockup) tournent en arrière-plan (ProductGenerationWorker) et chaque
+    // produit passe à READY (ou FAILED) indépendamment des autres.
+    @PostMapping("/generate")
+    public ResponseEntity<List<ProductResponse>> generate(@Valid @RequestBody GenerateProductsRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.generateFromDesign(request));
     }
 
     @PutMapping("/{id}")

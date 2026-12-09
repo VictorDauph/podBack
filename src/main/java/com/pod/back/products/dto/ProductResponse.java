@@ -1,37 +1,46 @@
 package com.pod.back.products.dto;
 
 import com.pod.back.entities.Product;
+import com.pod.back.enums.GenerationStatus;
 
-import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
 
 public record ProductResponse(
         Long id,
         String name,
         String description,
-        BigDecimal price,
-        Boolean isAvailable,
-        String mockupUrl,
+        LocalDateTime availableUntil,
+        // Calculé à partir de availableUntil (Product.isAvailable()) -- évite au client de
+        // comparer la date lui-même pour un simple affichage conditionnel.
+        boolean available,
+        // PENDING = encore en cours de création côté Printful (pas de prix/mockup fiable tant
+        // que READY) -- utile côté admin pour suivre generateFromDesign ; les clients publics ne
+        // voient jamais ces états (ProductService.listAvailable/getById les filtrent).
+        GenerationStatus generationStatus,
+        String generationError,
         String category,
-        Long printfulVariantId,
         Long printfulCatalogProductId,
-        Long printfulCatalogVariantId,
+        Long printfulSyncProductId,
         String designImageUrl,
-        String mockupPlacement
+        String mockupPlacement,
+        List<ProductVariantResponse> variants
 ) {
     public static ProductResponse from(Product product) {
         return new ProductResponse(
                 product.getId(),
                 product.getName(),
                 product.getDescription(),
-                product.getPrice(),
-                product.getIsAvailable(),
-                product.getMockupUrl(),
+                product.getAvailableUntil(),
+                product.isAvailable(),
+                product.getGenerationStatus(),
+                product.getGenerationError(),
                 product.getCategory(),
-                product.getPrintfulVariantId(),
                 product.getPrintfulCatalogProductId(),
-                product.getPrintfulCatalogVariantId(),
+                product.getPrintfulSyncProductId(),
                 product.getDesignImageUrl(),
-                product.getMockupPlacement()
+                product.getMockupPlacement(),
+                product.getVariants().stream().map(ProductVariantResponse::from).toList()
         );
     }
 }

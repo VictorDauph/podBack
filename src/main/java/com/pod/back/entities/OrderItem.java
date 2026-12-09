@@ -22,8 +22,8 @@ public class OrderItem {
     private Order order;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "product_id", nullable = false)
-    private Product product;
+    @JoinColumn(name = "product_variant_id", nullable = false)
+    private ProductVariant productVariant;
 
     @Column(nullable = false)
     private Integer quantity;
@@ -31,7 +31,4 @@ public class OrderItem {
     // Prix unitaire figé lors de la commande
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
-
-    // Variante POD (Taille/Couleur) si tu souhaites la gérer sous forme de texte simple
-    private String variant;
 }

@@ -12,6 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.time.Duration;
 import java.util.List;
 
 // Wrapper HTTP bas niveau : exécute les appels via le RestClient dédié Printful, déballe
@@ -28,33 +29,74 @@ public class PrintfulClient {
     }
 
     public <T> T get(String uri, Class<T> resultType) {
-        PrintfulEnvelope<T> envelope = restClient.get()
-                .uri(uri)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, this::handleError)
-                .body(envelopeOf(resultType));
-        return envelope != null ? envelope.result() : null;
+        return withRetryOn429(() -> {
+            PrintfulEnvelope<T> envelope = restClient.get()
+                    .uri(uri)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, this::handleError)
+                    .body(envelopeOf(resultType));
+            return envelope != null ? envelope.result() : null;
+        });
     }
 
     public <T> List<T> getList(String uri, Class<T> elementType) {
         ParameterizedTypeReference<PrintfulEnvelope<List<T>>> type =
                 ParameterizedTypeReference.forType(envelopeOfListType(elementType));
-        PrintfulEnvelope<List<T>> envelope = restClient.get()
-                .uri(uri)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, this::handleError)
-                .body(type);
-        return envelope != null && envelope.result() != null ? envelope.result() : List.of();
+        return withRetryOn429(() -> {
+            PrintfulEnvelope<List<T>> envelope = restClient.get()
+                    .uri(uri)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, this::handleError)
+                    .body(type);
+            return envelope != null && envelope.result() != null ? envelope.result() : List.of();
+        });
     }
 
     public <T> T post(String uri, Object body, Class<T> resultType) {
-        PrintfulEnvelope<T> envelope = restClient.post()
-                .uri(uri)
-                .body(body)
-                .retrieve()
-                .onStatus(HttpStatusCode::isError, this::handleError)
-                .body(envelopeOf(resultType));
-        return envelope != null ? envelope.result() : null;
+        return withRetryOn429(() -> {
+            PrintfulEnvelope<T> envelope = restClient.post()
+                    .uri(uri)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, this::handleError)
+                    .body(envelopeOf(resultType));
+            return envelope != null ? envelope.result() : null;
+        });
+    }
+
+    public <T> T put(String uri, Object body, Class<T> resultType) {
+        return withRetryOn429(() -> {
+            PrintfulEnvelope<T> envelope = restClient.put()
+                    .uri(uri)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, this::handleError)
+                    .body(envelopeOf(resultType));
+            return envelope != null ? envelope.result() : null;
+        });
+    }
+
+    // Une seule retentative, en attendant exactement le Retry-After renvoyé par Printful (borné
+    // pour ne pas bloquer indéfiniment un appel si Printful renvoie une valeur aberrante). Si ça
+    // échoue encore après ça, l'appelant reçoit l'erreur normalement.
+    private static final int MAX_RETRY_AFTER_WAIT_SECONDS = 120;
+
+    private <T> T withRetryOn429(java.util.function.Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (PrintfulApiException e) {
+            if (e.getHttpStatus() != 429 || e.getRetryAfterSeconds() == null) {
+                throw e;
+            }
+            long waitSeconds = Math.min(e.getRetryAfterSeconds(), MAX_RETRY_AFTER_WAIT_SECONDS);
+            try {
+                Thread.sleep(Duration.ofSeconds(waitSeconds).toMillis());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw e;
+            }
+            return call.get();
+        }
     }
 
     private void handleError(org.springframework.http.HttpRequest req, ClientHttpResponse response) throws java.io.IOException {
@@ -75,7 +117,19 @@ public class PrintfulClient {
                 message = body;
             }
         }
-        throw new PrintfulApiException(response.getStatusCode().value(), printfulCode, message);
+
+        Integer retryAfterSeconds = null;
+        String retryAfterHeader = response.getHeaders().getFirst("Retry-After");
+        if (retryAfterHeader != null) {
+            try {
+                retryAfterSeconds = Integer.parseInt(retryAfterHeader.trim());
+            } catch (NumberFormatException ignored) {
+                // Retry-After peut aussi être une date HTTP plutôt qu'un nombre de secondes --
+                // cas rare chez Printful, on ignore simplement (pas de retentative automatique).
+            }
+        }
+
+        throw new PrintfulApiException(response.getStatusCode().value(), printfulCode, message, retryAfterSeconds);
     }
 
     private <T> ParameterizedTypeReference<PrintfulEnvelope<T>> envelopeOf(Class<T> resultType) {
