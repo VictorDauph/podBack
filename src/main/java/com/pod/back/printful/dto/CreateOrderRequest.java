@@ -12,6 +12,8 @@ public record CreateOrderRequest(
         String externalId,
         // false (défaut) = commande brouillon côté Printful, à confirmer manuellement avant
         // fabrication/expédition. Comportement le plus sûr sans clé sandbox pour tester.
-        boolean confirm
+        boolean confirm,
+        // Méthode de livraison Printful (ShippingRate.id) -- null = défaut Printful.
+        String shipping
 ) {
 }

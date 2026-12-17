@@ -64,6 +64,22 @@ public class PrintfulClient {
         });
     }
 
+    // Pour les endpoints POST dont le result est un tableau (ex: /shipping/rates).
+    public <T> List<T> postList(String uri, Object body, Class<T> elementType) {
+        ParameterizedTypeReference<PrintfulEnvelope<List<T>>> type =
+                ParameterizedTypeReference.forType(envelopeOfListType(elementType));
+        return withRetryOn429(() -> {
+            PrintfulEnvelope<List<T>> envelope = restClient.post()
+                    .uri(uri)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, this::handleError)
+                    .body(type);
+            System.out.println(envelope);
+            return envelope != null && envelope.result() != null ? envelope.result() : List.of();
+        });
+    }
+
     public <T> T put(String uri, Object body, Class<T> resultType) {
         return withRetryOn429(() -> {
             PrintfulEnvelope<T> envelope = restClient.put()

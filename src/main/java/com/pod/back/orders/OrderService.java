@@ -9,8 +9,8 @@ import com.pod.back.entities.User;
 import com.pod.back.enums.OrderStatus;
 import com.pod.back.exceptions.ResourceNotFoundException;
 import com.pod.back.orders.dto.CreateOrderRequest;
-import com.pod.back.orders.dto.OrderItemRequest;
 import com.pod.back.orders.dto.OrderResponse;
+import com.pod.back.orders.dto.ShippingQuoteResponse;
 import com.pod.back.printful.PrintfulService;
 import com.pod.back.printful.dto.PrintfulOrderResponse;
 import com.pod.back.printful.dto.RecipientDto;
@@ -19,7 +19,6 @@ import com.pod.back.repositories.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -29,47 +28,66 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final ProductVariantRepository productVariantRepository;
     private final PrintfulService printfulService;
+    private final ShippingService shippingService;
 
     public OrderService(OrderRepository orderRepository, ProductVariantRepository productVariantRepository,
-                         PrintfulService printfulService) {
+                         PrintfulService printfulService, ShippingService shippingService) {
         this.orderRepository = orderRepository;
         this.productVariantRepository = productVariantRepository;
         this.printfulService = printfulService;
+        this.shippingService = shippingService;
     }
 
+    // Lecture seule : rien n'est enregistré, ni chez nous ni chez Printful.
+    public ShippingQuoteResponse quote(CreateOrderRequest request) {
+        return ShippingQuoteResponse.from(
+                shippingService.quote(resolveLines(request), request.shippingAddress().toEntity()));
+    }
+
+    // Le port est recalculé ici côté serveur (jamais repris d'un montant envoyé par le front) :
+    // il peut différer légèrement du devis si les prix ou tarifs Printful ont bougé entre-temps.
     @Transactional
     public OrderResponse create(User user, CreateOrderRequest request) {
-        List<OrderItem> items = new ArrayList<>();
-        BigDecimal total = BigDecimal.ZERO;
+        List<ShippingService.Line> lines = resolveLines(request);
+        Address address = request.shippingAddress().toEntity();
+        ShippingService.Quote quote = shippingService.quote(lines, address);
 
-        for (OrderItemRequest itemRequest : request.items()) {
-            ProductVariant variant = productVariantRepository.findById(itemRequest.productVariantId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Variante introuvable (id=" + itemRequest.productVariantId() + ")"));
-            Product product = variant.getProduct();
-            if (!product.isAvailable() || !product.isReady()) {
-                throw new IllegalArgumentException("Produit indisponible : " + product.getName());
-            }
-
-            total = total.add(variant.getPrice().multiply(BigDecimal.valueOf(itemRequest.quantity())));
-
-            items.add(OrderItem.builder()
-                    .productVariant(variant)
-                    .quantity(itemRequest.quantity())
-                    .price(variant.getPrice())
-                    .build());
-        }
+        List<OrderItem> items = lines.stream()
+                .map(line -> OrderItem.builder()
+                        .productVariant(line.variant())
+                        .quantity(line.quantity())
+                        .price(line.variant().getPrice())
+                        .build())
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
 
         Order order = Order.builder()
                 .user(user)
                 .items(items)
-                .totalAmount(total)
+                .totalAmount(quote.total())
+                .shippingCost(quote.customerShippingCost())
+                .realShippingCost(quote.realShippingCost())
+                .shippingMethod(quote.shippingMethod())
                 .orderStatus(OrderStatus.PENDING)
-                .shippingAddress(request.shippingAddress().toEntity())
+                .shippingAddress(address)
                 .build();
         items.forEach(item -> item.setOrder(order));
 
         return OrderResponse.from(orderRepository.save(order));
+    }
+
+    private List<ShippingService.Line> resolveLines(CreateOrderRequest request) {
+        return request.items().stream()
+                .map(itemRequest -> {
+                    ProductVariant variant = productVariantRepository.findById(itemRequest.productVariantId())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Variante introuvable (id=" + itemRequest.productVariantId() + ")"));
+                    Product product = variant.getProduct();
+                    if (!product.isAvailable() || !product.isReady()) {
+                        throw new IllegalArgumentException("Produit indisponible : " + product.getName());
+                    }
+                    return new ShippingService.Line(variant, itemRequest.quantity());
+                })
+                .toList();
     }
 
     public List<OrderResponse> listOwn(User user) {
@@ -132,7 +150,7 @@ public class OrderService {
                 .toList();
 
         var printfulRequest = new com.pod.back.printful.dto.CreateOrderRequest(
-                recipient, printfulItems, String.valueOf(order.getId()), false);
+                recipient, printfulItems, String.valueOf(order.getId()), false, order.getShippingMethod());
 
         PrintfulOrderResponse printfulResponse = printfulService.createOrder(printfulRequest);
         order.setPrintfulOrderId(printfulResponse.id());

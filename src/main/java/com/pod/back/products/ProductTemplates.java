@@ -12,7 +12,7 @@ import java.util.List;
 // Le prix de vente N'EST PAS figé ici : seul le multiplicateur de marge l'est. Le coût de
 // production (qui peut changer côté Printful) est lu en direct au catalogue à la création
 // (PrintfulService.getCatalogProduct) et multiplié par markupMultiplier -- voir
-// ProductGenerationRunner.
+// ProductGenerationRunner. Le forfait livraison (includedShipping) s'y ajoute.
 final class ProductTemplates {
 
     private ProductTemplates() {
@@ -32,7 +32,10 @@ final class ProductTemplates {
             String mockupPlacement,
             String color,
             List<SizeOption> sizes,
-            BigDecimal markupMultiplier
+            BigDecimal markupMultiplier,
+            // Forfait de livraison ajouté au prix de chaque unité (Product.includedShipping) --
+            // proche du tarif Printful STANDARD du 1er article vers la France, à ajuster.
+            BigDecimal includedShipping
     ) {
     }
 
@@ -45,7 +48,7 @@ final class ProductTemplates {
                     new SizeOption("L", 4018),
                     new SizeOption("XL", 4019)
             ),
-            new BigDecimal("2.8"));
+            new BigDecimal("2.8"), new BigDecimal("4.00"));
 
     // Gildan 18500 (id catalogue 146), Black, S/M/L/XL.
     private static final Template HOODIE = new Template(
@@ -56,7 +59,7 @@ final class ProductTemplates {
                     new SizeOption("L", 5532),
                     new SizeOption("XL", 5533)
             ),
-            new BigDecimal("2.5"));
+            new BigDecimal("2.5"), new BigDecimal("5.00"));
 
     // Enhanced Matte Paper Poster cm (id catalogue 268), pas de couleur, 2 formats -- coût
     // différent par format, donc prix de vente différent même avec un multiplicateur unique.
@@ -66,19 +69,19 @@ final class ProductTemplates {
                     new SizeOption("30x40cm", 8948),
                     new SizeOption("50x70cm", 8952)
             ),
-            new BigDecimal("2.5"));
+            new BigDecimal("2.5"), new BigDecimal("5.00"));
 
     // AS Colour 1001 (id catalogue 641), Black, taille unique.
     private static final Template TOTE_BAG = new Template(
             "Tote bag", 641, "front", "Black",
             List.of(new SizeOption(null, 16287)),
-            new BigDecimal("1.8"));
+            new BigDecimal("1.8"), new BigDecimal("4.00"));
 
     // Kiss-Cut Stickers (id catalogue 358), un seul format pour l'instant.
     private static final Template STICKERS = new Template(
             "Stickers", 358, "default", null,
             List.of(new SizeOption("5.5×5.5 in", 10165)),
-            new BigDecimal("2.5"));
+            new BigDecimal("2.5"), new BigDecimal("1.50"));
 
     static final List<Template> ALL = List.of(T_SHIRT, HOODIE, POSTER, TOTE_BAG, STICKERS);
 }

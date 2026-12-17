@@ -28,6 +28,8 @@ public record CreateProductRequest(
         @NotBlank @Schema(example = "front") String mockupPlacement,
         @Schema(example = "Black") String color,
         @NotEmpty @Valid List<ProductVariantInput> sizes,
-        @NotNull @DecimalMin("0.01") @Schema(example = "2.8") BigDecimal markupMultiplier
+        @NotNull @DecimalMin("0.01") @Schema(example = "2.8") BigDecimal markupMultiplier,
+        // Forfait livraison ajouté au prix de chaque unité (voir ProductTemplates). Null = 0.
+        @DecimalMin("0.00") @Schema(example = "4.00") BigDecimal includedShipping
 ) {
 }

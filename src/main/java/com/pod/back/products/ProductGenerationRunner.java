@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
 
 // Traitement Printful d'UN produit (coquille déjà créée par ProductService.generateFromDesign) :
@@ -80,7 +79,7 @@ public class ProductGenerationRunner {
         for (ProductVariant variant : product.getVariants()) {
             BigDecimal cost = findCatalogCost(catalogProduct, variant.getPrintfulCatalogVariantId());
             variant.setProductionCost(cost);
-            variant.setPrice(cost.multiply(product.getMarkupMultiplier()).setScale(2, RoundingMode.HALF_UP));
+            variant.setPrice(product.salePriceFor(cost));
         }
 
         List<SyncVariantPayload> syncVariants = product.getVariants().stream()

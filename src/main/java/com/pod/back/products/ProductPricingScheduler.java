@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +22,7 @@ import java.util.stream.Collectors;
 
 // Toutes les heures (à l'heure pile), relit le coût de production courant au catalogue Printful
 // pour chaque produit disponible et recalcule le prix de vente (coût x
-// Product.markupMultiplier) -- Printful peut changer ses coûts sans préavis, ce job garde nos
+// Product.markupMultiplier + Product.includedShipping, cf. Product.salePriceFor) -- Printful peut changer ses coûts sans préavis, ce job garde nos
 // prix à jour sans qu'il faille y penser manuellement. Si le prix change, le nouveau retail_price
 // est aussi poussé sur la sync variant Printful (dashboard/facture) via
 // PrintfulService.updateSyncVariantPrice -- le rythme des appels Printful est géré par
@@ -84,8 +83,7 @@ public class ProductPricingScheduler {
                 }
 
                 BigDecimal oldPrice = variant.getPrice();
-                BigDecimal newPrice = cost.get().multiply(product.getMarkupMultiplier())
-                        .setScale(2, RoundingMode.HALF_UP);
+                BigDecimal newPrice = product.salePriceFor(cost.get());
                 variant.setProductionCost(cost.get());
                 variant.setPrice(newPrice);
 

@@ -68,7 +68,7 @@ public class ProductService {
         Product product = createShell(
                 request.name(), request.description(), request.availableUntil(), request.category(),
                 request.printfulCatalogProductId(), request.designImageUrl(), request.mockupPlacement(),
-                request.color(), sizes, request.markupMultiplier());
+                request.color(), sizes, request.markupMultiplier(), request.includedShipping());
 
         Product saved = productRepository.save(product);
         generationWorker.processAll(List.of(saved.getId()));
@@ -118,7 +118,7 @@ public class ProductService {
                         request.baseName() + " - " + template.category(), request.description(),
                         request.availableUntil(), template.category(), template.printfulCatalogProductId(),
                         request.designImageUrl(), template.mockupPlacement(), template.color(),
-                        template.sizes(), template.markupMultiplier()))
+                        template.sizes(), template.markupMultiplier(), template.includedShipping()))
                 .map(productRepository::save)
                 .toList();
 
@@ -133,7 +133,8 @@ public class ProductService {
     // ProductGenerationWorker.
     private Product createShell(String name, String description, LocalDateTime availableUntil, String category,
                                  long printfulCatalogProductId, String designImageUrl, String mockupPlacement,
-                                 String color, List<SizeOption> sizes, BigDecimal markupMultiplier) {
+                                 String color, List<SizeOption> sizes, BigDecimal markupMultiplier,
+                                 BigDecimal includedShipping) {
         Product product = Product.builder()
                 .name(name)
                 .description(description)
@@ -143,6 +144,7 @@ public class ProductService {
                 .designImageUrl(designImageUrl)
                 .mockupPlacement(mockupPlacement)
                 .markupMultiplier(markupMultiplier)
+                .includedShipping(includedShipping)
                 .generationStatus(GenerationStatus.PENDING)
                 .build();
 

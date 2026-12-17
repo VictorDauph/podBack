@@ -64,6 +64,24 @@ public class Product {
     @Column(name = "markup_multiplier", precision = 5, scale = 2)
     private BigDecimal markupMultiplier;
 
+    // Forfait de livraison intégré au prix de vente de chaque unité (ProductTemplates) : prix =
+    // coût x markupMultiplier + includedShipping. Sert aussi de "crédit livraison" déjà payé par
+    // le client lors du calcul des frais de port (ShippingService). Null = 0.
+    @Column(name = "included_shipping", precision = 10, scale = 2)
+    private BigDecimal includedShipping;
+
+    public BigDecimal includedShippingOrZero() {
+        return includedShipping == null ? BigDecimal.ZERO : includedShipping;
+    }
+
+    // Prix de vente pour un coût de production Printful donné -- seul endroit où la formule est
+    // définie (ProductGenerationRunner à la création, ProductPricingScheduler ensuite).
+    public BigDecimal salePriceFor(BigDecimal productionCost) {
+        return productionCost.multiply(markupMultiplier)
+                .add(includedShippingOrZero())
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
     // PENDING à la création (ProductService.generateFromDesign crée la "coquille" tout de suite,
     // sans attendre Printful) -- ProductGenerationWorker passe à READY ou FAILED une fois les
     // appels Printful (coût, sync product, mockup) traités pour ce produit précis.

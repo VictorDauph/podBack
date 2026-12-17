@@ -3,6 +3,7 @@ package com.pod.back.orders;
 import com.pod.back.entities.User;
 import com.pod.back.orders.dto.CreateOrderRequest;
 import com.pod.back.orders.dto.OrderResponse;
+import com.pod.back.orders.dto.ShippingQuoteResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +27,13 @@ public class OrderController {
     public ResponseEntity<OrderResponse> create(@AuthenticationPrincipal User user,
                                                  @Valid @RequestBody CreateOrderRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(orderService.create(user, request));
+    }
+
+    // Devis (sous-total + port) pour un panier et une adresse, sans rien enregistrer : à
+    // appeler au checkout dès que l'adresse est saisie. Même corps que POST /api/orders.
+    @PostMapping("/quote")
+    public ResponseEntity<ShippingQuoteResponse> quote(@Valid @RequestBody CreateOrderRequest request) {
+        return ResponseEntity.ok(orderService.quote(request));
     }
 
     @GetMapping

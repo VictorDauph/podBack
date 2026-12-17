@@ -29,8 +29,22 @@ public class Order {
     @Builder.Default
     private List<OrderItem> items = new ArrayList<>();
 
+    // Sous-total articles + frais de port facturés au client (shippingCost).
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
+
+    // Frais de port facturés au client (0 si livraison offerte) -- voir ShippingService.
+    // Colonnes nullables : les commandes antérieures au calcul de port n'en ont pas.
+    @Column(name = "shipping_cost", precision = 10, scale = 2)
+    private BigDecimal shippingCost;
+
+    // Tarif Printful estimé au moment de la commande (coût réel pour nous, non exposé au client).
+    @Column(name = "real_shipping_cost", precision = 10, scale = 2)
+    private BigDecimal realShippingCost;
+
+    // Méthode Printful retenue au devis (ex: "STANDARD"), transmise à la création chez Printful.
+    @Column(name = "shipping_method")
+    private String shippingMethod;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

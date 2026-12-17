@@ -13,6 +13,8 @@ import com.pod.back.printful.dto.PrintfulOrderRequestBody;
 import com.pod.back.printful.dto.PrintfulOrderResponse;
 import com.pod.back.printful.dto.PrintfulPrintfile;
 import com.pod.back.printful.dto.PrintfulPrintfilesResult;
+import com.pod.back.printful.dto.ShippingRate;
+import com.pod.back.printful.dto.ShippingRatesRequest;
 import com.pod.back.printful.dto.SyncProductDetailResponse;
 import com.pod.back.printful.dto.SyncProductPayload;
 import com.pod.back.printful.dto.SyncProductSummary;
@@ -82,10 +84,17 @@ public class PrintfulService {
         PrintfulOrderRequestBody body = new PrintfulOrderRequestBody(
                 request.recipient(),
                 request.items(),
-                request.externalId()
+                request.externalId(),
+                request.shipping()
         );
         String uri = request.confirm() ? "/orders?confirm=1" : "/orders";
         return printfulClient.post(uri, body, PrintfulOrderResponse.class);
+    }
+
+    // Tarifs de livraison disponibles pour un panier (variants catalogue) et une adresse, sans
+    // rien créer chez Printful. Liste vide si Printful ne livre pas cette destination.
+    public List<ShippingRate> getShippingRates(ShippingRatesRequest request) {
+        return printfulClient.postList("/shipping/rates", request, ShippingRate.class);
     }
 
     // Produit un mockup à partir du catalogue Printful (pas un store product) : trouve

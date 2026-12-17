@@ -7,6 +7,9 @@ import java.util.List;
 public record PrintfulOrderRequestBody(
         RecipientDto recipient,
         List<OrderItemRequest> items,
-        String externalId
+        String externalId,
+        // Méthode de livraison (id d'un ShippingRate, ex: "STANDARD") choisie au devis. Null =
+        // méthode par défaut de Printful.
+        String shipping
 ) {
 }
